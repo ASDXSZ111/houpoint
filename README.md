@@ -1,0 +1,147 @@
+# 热浪榜
+
+热浪榜是一个中文互联网实时热点聚合网站。当前版本是可部署到 Vercel 的 MVP，聚合百度热搜、微博热搜、知乎热榜、B站热门，并统一成固定字段供页面展示。
+
+## 已实现功能
+
+- 平台切换：全网、百度、微博、知乎、B站。
+- 标题搜索：按关键词过滤当前热榜。
+- 手动刷新：重新请求 `/api/hot`。
+- 最后更新时间：展示最近一次接口返回时间。
+- 服务端缓存：每个平台独立缓存 3 分钟。
+- 趋势标记：展示上升、下降、不变、新上榜。
+- SEO 基础信息：title、description、OpenGraph、favicon。
+- 原始链接跳转：点击标题在新窗口打开来源页面。
+- 稳定性：loading、错误提示、空状态、单平台失败兜底。
+- 视觉优化：移动端适配、深色模式、前三名视觉强化、页脚免责声明。
+
+## 数据源
+
+项目只使用公开、无需登录、无需付费 Key 的接口，不直接爬取微博、抖音、小红书等页面。
+
+默认按顺序尝试以下公开源：
+
+1. 60s API：`https://60s.viki.moe/v2/{platform}`，其中百度使用 `/v2/baidu/hot`，B站备用使用 `/v2/bili`。
+2. B站公开 JSON API：`https://api.bilibili.com/x/web-interface/popular?ps=50&pn=1`。
+3. DailyHotApi：`https://api-hot.imsyy.top/{platform}`。
+4. 韩小韩热榜 API：`https://api.vvhan.com/api/hotlist?type={type}`。
+
+如果你自托管了 DailyHotApi，可以在 `.env` 或 Vercel 环境变量中配置：
+
+```txt
+DAILY_HOT_API_BASE_URL="https://your-daily-hot-api.example.com"
+```
+
+统一数据结构：
+
+```ts
+{
+  platform: string;
+  title: string;
+  url: string;
+  rank: number;
+  heat: string;
+  updateTime: string;
+  trend: "up" | "down" | "same" | "new";
+}
+```
+
+## 缓存机制
+
+`/api/hot` 在服务端使用内存缓存，不接入数据库。
+
+- 每个平台单独缓存，缓存时间为 3 分钟。
+- 缓存结构包含 `data`、`cachedAt`、`expiresAt`。
+- 请求 `/api/hot?platform=all` 时，会分别读取各平台缓存；未过期的平台不会重新请求第三方 API。
+- API 返回 `meta.fromCache` 和 `meta.cacheTime`，用于前端展示缓存命中状态和缓存时间。
+- 如果第三方 API 请求失败，接口优先返回未过期缓存；没有可用缓存时再返回 mock 兜底数据。
+
+### Vercel Serverless 限制
+
+当前缓存是进程内存缓存，适合 MVP 和低成本部署，但在 Vercel Serverless 环境中有这些限制：
+
+- 冷启动后缓存会丢失。
+- 多个函数实例之间不共享缓存。
+- 空闲实例被回收后趋势记录会重新开始。
+
+这不会影响页面可用性，只会影响缓存命中率和趋势连续性。后续如果需要更稳定的跨实例缓存，可以接入 Vercel KV、Upstash Redis 或其他外部缓存。
+
+## 趋势标记
+
+服务端在内存中记录每个平台上一次请求的排名快照。下一次获取新数据时按标题或链接对比排名，给每条热点标记：
+
+- `up`：排名上升，前端显示 `↑`
+- `down`：排名下降，前端显示 `↓`
+- `same`：排名不变，前端显示 `—`
+- `new`：新上榜，前端显示 `新`
+
+趋势数据是内存态，服务重启后会重新开始记录。
+
+## API
+
+获取全网热榜：
+
+```txt
+GET /api/hot
+GET /api/hot?platform=all
+```
+
+获取单个平台：
+
+```txt
+GET /api/hot?platform=baidu
+GET /api/hot?platform=weibo
+GET /api/hot?platform=zhihu
+GET /api/hot?platform=bilibili
+```
+
+## 本地运行
+
+安装依赖：
+
+```bash
+npm install
+```
+
+启动开发服务器：
+
+```bash
+npm run dev
+```
+
+打开：
+
+```txt
+http://localhost:3000
+```
+
+检查代码：
+
+```bash
+npm run lint
+```
+
+生产构建：
+
+```bash
+npm run build
+```
+
+## Vercel 部署
+
+1. 将项目推送到 GitHub。
+2. 在 Vercel 中导入仓库。
+3. Framework Preset 选择 Next.js。
+4. Install Command 使用默认值 `npm install`。
+5. Build Command 使用 `npm run build`。
+6. Output Directory 留空，使用 Next.js 默认输出。
+7. 如需替换 DailyHotApi 兼容源，在 Environment Variables 添加 `DAILY_HOT_API_BASE_URL`。
+8. 点击 Deploy。
+
+项目没有数据库、登录、付费 API 或本地文件写入依赖，适合直接部署到 Vercel。
+
+## 后续计划
+
+- 增加更多公开热榜源，例如抖音、头条、虎扑、36氪。
+- 增加平台维度的聚合排序和趋势变化细节。
+- 在部署环境观察内存缓存命中率，再评估是否需要外部缓存。
