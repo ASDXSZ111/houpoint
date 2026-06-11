@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./globals.css";
 
 const siteTitle = "热浪榜 - 中文互联网实时热点排行";
@@ -37,10 +38,25 @@ export const viewport: Viewport = {
   maximumScale: 1,
   colorScheme: "light dark",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
+    { media: "(prefers-color-scheme: light)", color: "#F8FEFF" },
     { media: "(prefers-color-scheme: dark)", color: "#0d0d0f" }
   ]
 };
+
+const themeInitScript = `
+(() => {
+  try {
+    const savedTheme = localStorage.getItem("relangbang-theme");
+    const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    const theme = savedTheme === "light" || savedTheme === "dark" ? savedTheme : prefersDark ? "dark" : "light";
+    document.documentElement.classList.toggle("dark", theme === "dark");
+    document.documentElement.style.colorScheme = theme;
+  } catch {
+    document.documentElement.classList.add("dark");
+    document.documentElement.style.colorScheme = "dark";
+  }
+})();
+`;
 
 export default function RootLayout({
   children
@@ -49,6 +65,9 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN" suppressHydrationWarning>
+      <Script id="theme-init" strategy="beforeInteractive">
+        {themeInitScript}
+      </Script>
       <body>{children}</body>
     </html>
   );
