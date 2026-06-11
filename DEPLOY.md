@@ -128,3 +128,52 @@ npm run build
 - 缩短平台数量。
 - 自托管数据源。
 - 后续接入外部缓存。
+
+## 6. 国内访问与迁移方案
+
+当前线上地址 `https://hot-rank.vercel.app` 适合快速验证，但 `vercel.app` 在国内可能访问不稳定。常见表现包括 DNS 解析慢、页面偶发打不开、接口或静态资源加载慢。这通常不是应用代码问题。
+
+### 部署方案对比
+
+| 方案 | 推荐阶段 | 优点 | 注意事项 |
+| --- | --- | --- | --- |
+| Vercel | MVP、作品展示、海外访问 | 配置最少，GitHub 推送后自动部署，Next.js 支持最好 | 国内访问不稳定；Serverless 内存缓存和趋势记录可能重置 |
+| Cloudflare Pages | 海外访问、部分国内访问优化 | CDN 覆盖广，静态资源速度好，成本低 | 当前 API 使用 Node.js runtime，迁移到 Pages 需要评估 Functions/Workers 兼容性 |
+| 腾讯云/阿里云服务器 | 国内正式运营 | 国内访问稳定，可备案，可自主管理 Node.js、Nginx、Redis | 需要服务器运维、HTTPS、备案、安全更新 |
+
+### 迁移到国内服务器准备清单
+
+1. 准备域名并完成 ICP 备案。
+2. 购买腾讯云或阿里云服务器，推荐先用 2C2G 起步。
+3. 安装 Node.js 20+、npm、Git。
+4. 拉取仓库代码：
+
+```bash
+git clone https://github.com/ASDXSZ111/houpoint.git
+cd houpoint
+```
+
+5. 安装和构建：
+
+```bash
+npm install
+npm run build
+```
+
+6. 启动服务：
+
+```bash
+npm run start
+```
+
+7. 用 PM2 或 systemd 守护进程。
+8. 用 Nginx 或 Caddy 做反向代理和 HTTPS。
+9. 如需更稳定缓存，接入 Redis，把当前内存缓存替换为外部缓存。
+10. 继续使用公开 API 或自托管 DailyHotApi，避免直接爬高风险平台页面。
+
+### Vercel 绑定情况
+
+当前项目没有使用 `@vercel/*` 包，也没有 Vercel 专属 API。代码可以部署到 Vercel，也可以部署到普通 Node.js 服务器。当前仅有的部署相关点：
+
+- `src/app/api/hot/route.ts` 使用 `runtime = "nodejs"`，这是 Next.js Node 运行时声明，不是 Vercel 专属绑定。
+- 内存缓存适合 MVP，但在 Serverless 和多实例环境中不共享；国内正式运营建议升级到 Redis。
